@@ -36,7 +36,7 @@ Answer from [references/form-columns.md](references/form-columns.md) and [refere
 
 ## Report the result
 
-Start with the answer: how many things to fix before signing, and the estimated shortage if there is one. Count causes, not lines: if two findings come from one mistake, such as fringe left off the overtime hours, report it once. Then list:
+Start with the answer: how many things to fix before signing, and the estimated shortage if there is one. Count causes, not lines: if two findings come from one mistake, such as fringe left off the overtime hours, report it once. The number in your first line must equal the number of items you list under Fix. Then list:
 
 - **Fix before signing:** worker, column, what is shown, what it should be, and the rule.
 - **Needs a person to decide:** what the question is and who can answer it.
