@@ -6,7 +6,7 @@
   "author": { "name": "ExcelGurus, LLC", "url": "https://excel-gurus.com" },
   "homepage": "https://excel-gurus.com/certified-payroll/?ref=tip-claude-plugin",
   "repository": "https://github.com/ExcelGurus/excelgurus-certified-payroll-wh-347",
-  "icon": "./icon.png",
+  "icon": "./.claude-plugin/icon.png",
   "supportUrl": "https://excel-gurus.com/support/",
   "license": "MIT",
   "keywords": ["certified-payroll", "wh-347", "davis-bacon", "prevailing-wage", "construction"]
