@@ -207,6 +207,37 @@ class Tests(unittest.TestCase):
         self.w["lines"].reverse()
         self.assertEqual(run(self.d).shortage, first)
 
+    def weighted_low_row(self, ot_rate, cash, credit=0):
+        """40 carpenter hours at 40.00, then 8 laborer overtime hours at 22.50 + 8.10."""
+        self.d["classifications"] = [{"name": "Carpenter", "basic": 40, "fringe": 12},
+                                     {"name": "Laborer", "basic": 22.50, "fringe": 8.10}]
+        second = copy.deepcopy(self.l)
+        self.l.update(st_rate=40, ot=[0] * 7, fringe_credit_rate=12, cash_fringe_rate=0)
+        second.update(classification="Laborer", st=[0] * 7, ot=[0, 0, 0, 0, 0, 0, 8],
+                      st_rate=22.50, ot_rate=ot_rate, fringe_credit_rate=credit,
+                      cash_fringe_rate=cash)
+        self.w["lines"] = [self.l, second]
+
+    def test_weighted_premium_does_not_hide_a_fringe_shortage(self):
+        for rate, owed in ((41.04, "24.81"), (41.00, "25.13")):
+            self.weighted_low_row(rate, 5)
+            c = run(self.d)
+            self.assertEqual(c.shortage, Decimal(owed), rate)
+            self.assertIn("Overtime comes to", cp.report(c))
+        self.weighted_low_row(41.04, 8.10)
+        self.assertEqual(run(self.d).shortage, 0)
+
+    def test_own_rate_names_the_amount_outside_the_estimate(self):
+        self.weighted_low_row(33.75, 8.10)
+        c = self.has("REVIEW", "about $58.33 more is owed")     # 8 x (18.5417 - 11.25)
+        self.assertEqual(c.shortage, 0)
+
+    def test_missing_rate_on_another_row(self):
+        self.weighted_low_row(33.00, 8.10)
+        self.l["st_rate"] = None
+        self.has("NOT CHECKED", "weighted average is not known")
+        self.has("REVIEW", "Overtime comes to")
+
     def test_two_rates_short(self):
         self.two_lines(20)
         self.has("FIX", "Overtime comes to $24.00")
@@ -332,6 +363,25 @@ class Tests(unittest.TestCase):
         c = self.has("FIX", "shape of a full Social Security")
         self.assertNotIn("3456", cp.report(c))
 
+    def test_one_person_on_two_sheets(self):
+        other = copy.deepcopy(self.w)
+        other.update(entry_no=2, id="xxx-xx-0001")
+        self.d["workers"].append(other)
+        self.has("REVIEW", "carry the same identifying number and name")
+        other.update(id="7777", name="Sample, B")
+        self.none("carry the same")
+
+    def test_nine_bare_digits_in_a_text_field(self):
+        self.w["deductions"].update(other=5, other_description="uniform 000123456")
+        c = self.has("REVIEW", "nine digits in a row")
+        self.assertNotIn("3456", cp.report(c))
+
+    def test_no_overtime_clause_cites_the_flsa(self):
+        self.d["cwhssa_applies"] = False
+        self.l["ot_rate"] = 22.50
+        c = self.has("REVIEW", "Fair Labor Standards Act usually")
+        self.assertNotIn("5.5(b)(1)", cp.report(c))
+
     def test_other_ssn_shapes_in_a_name(self):
         for text in ("000.12.3456", "000 - 12 - 3456", "000\u201312\u20133456", "000123456"):
             self.w["name"] = "A. Sample " + text
@@ -341,8 +391,10 @@ class Tests(unittest.TestCase):
 
     def test_classification_punctuation(self):
         self.d["classifications"][0]["name"] = "Laborer, General"
-        self.l["classification"] = "LABORER: General"
-        self.assertEqual(run(self.d).findings, [])
+        for text in ("LABORER: General", "Laborer - General", "Laborer (General)",
+                     "Laborer\u2013General"):
+            self.l["classification"] = text
+            self.assertEqual(run(self.d).findings, [], text)
 
     def test_wrapped_classification_name(self):
         self.d["classifications"][0]["name"] = "Cement Mason/Concrete Finisher"

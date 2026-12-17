@@ -33,4 +33,4 @@ Use `0` for "none" and `null` for "missing or unreadable". Figures may be number
 
 Copy each classification in the payroll's own words, on one line even if the form wraps it. The checker ignores differences in case, spacing and punctuation. If the words differ from the determination's, tell the user. Where both plainly mean the same classification, say so, give the determination entry the payroll's wording and run the check again, so pay is still compared. Where that is not plain, leave it unmatched.
 
-If a payroll runs to more than one sheet, put every worker in one file. Enter the statement once if the sheets agree; if they do not, report the difference.
+If a payroll runs to more than one sheet, put every worker in one file. One person is one `workers` entry, with a `lines` entry for each row, even when the rows are on different sheets: otherwise hours past 40 are missed. Enter the statement once if the sheets agree; if they do not, report the difference.

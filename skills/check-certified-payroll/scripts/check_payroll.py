@@ -28,6 +28,8 @@ FORTY = Decimal("40")
 
 FORM = "DOL WH-347 instructions"
 BOOK = "DOL Prevailing Wage Resource Book, Overtime Pay"
+NO_CLAUSE = (" The contract was given as having no overtime clause; the Fair Labor Standards Act "
+             "usually still requires this.")
 
 KEYS = {
     "top": {"cwhssa_applies", "header", "days", "classifications", "workers", "statement"},
@@ -131,13 +133,12 @@ def norm(value):
 
 
 def norm_class(value):
-    """A classification name without the punctuation and spacing that people write differently."""
-    text = re.sub(r"[\s,:;.]+", " ", str(value or ""))
-    return norm(re.sub(r"\s*([/-])\s*", r"\1", text))
+    """Letters and digits only: people write the punctuation and spacing differently."""
+    return norm(re.sub(r"[\W_]+", " ", str(value or "")))
 
 
 def masked(text):
-    return SSN.sub("[number removed]", str(text))
+    return NINE.sub("[number removed]", SSN.sub("[number removed]", str(text)))
 
 
 def band(hours):
@@ -273,21 +274,31 @@ class Checker:
     # Page 1, workers -------------------------------------------------------
 
     def check_entries(self, workers):
-        seen_no, seen_id = set(), set()
+        seen_no, seen = set(), {}
         for worker in workers:
             if not isinstance(worker, dict):
                 raise InputError("each worker must be an object")
             number, ident = worker.get("entry_no"), norm(worker.get("id"))
+            digits = re.sub(r"\D", "", ident)
+            keys = [("identifying number", digits[-4:] if len(digits) >= 4 else ident),
+                    ("name", norm_class(worker.get("name")))]
+            if ident == FULL_SSN:
+                keys = keys[1:]
             if not blank(number):
                 if str(number) in seen_no:
                     self.add("FIX", "Column 1A", "Entry number %s is used for two workers."
                              % number, FORM)
                 seen_no.add(str(number))
-            if ident and ident != FULL_SSN:
-                if ident in seen_id:
-                    self.add("REVIEW", "Column 1E", "Two workers carry the same identifying "
-                             "number (entry %s)." % number, FORM)
-                seen_id.add(ident)
+            same = [label for label, key in keys if key and (label, key) in seen]
+            if same:
+                label, key = next((l, k) for l, k in keys if l == same[0])
+                self.add("REVIEW", "Columns 1A to 1E", "Entry %s and entry %s carry the same %s. If "
+                         "they are one person, their hours were not added together, so overtime past "
+                         "40 was not tested. Put the rows under one worker and run the check again."
+                         % (seen[(label, key)], number, " and ".join(same)), FORM)
+            for label, key in keys:
+                if key:
+                    seen.setdefault((label, key), number)
 
     def check_worker(self, worker, index):
         worker = self.obj(worker, "worker", "Worker %d" % index)
@@ -318,11 +329,12 @@ class Checker:
         parsed = [self.read_line(line, who, len(lines), i) for i, line in enumerate(lines, 1)]
         # Weighted average of the straight-time rates, for a worker on two or more rates.
         wavg = None
-        known = all(p["base"] is not None for p in parsed)
+        active = [p for p in parsed if p["hours"] > 0]
+        known = bool(active) and all(p["base"] is not None for p in active)
         total = sum((p["hours"] for p in parsed), ZERO)
-        if known and total > 0 and len({p["base"] for p in parsed}) > 1:
-            wavg = sum((p["base"] * p["hours"] for p in parsed), ZERO) / total
-        average = wavg if wavg is not None else (parsed[0]["base"] if known else None)
+        if known and len({p["base"] for p in active}) > 1:
+            wavg = sum((p["base"] * p["hours"] for p in active), ZERO) / total
+        average = wavg if wavg is not None else (active[0]["base"] if known else None)
         self.check_hours(worker, parsed, who, average)
 
         # Only hours past 40 need the federal premium. Extra hours shown as overtime do not.
@@ -337,6 +349,7 @@ class Checker:
         for p in parsed:
             p["premium_hours"] = ZERO
             p["covered"] = total > FORTY
+            p["average_unknown"] = len(active) > 1 and not known
         for i in reversed(range(7)):
             for p in reversed(parsed):
                 part = min(max(p["ot"][i], ZERO), left)
@@ -378,7 +391,10 @@ class Checker:
 
         for key in ("st_rate", "ot_rate", "fringe_credit_rate", "cash_fringe_rate", "col_6b",
                     "col_6c", "gross_project", "apprentice_percent", "apprentice_fringe"):
-            p[key] = num(line.get(key), where + " " + key)
+            value = line.get(key)
+            if key == "apprentice_percent" and isinstance(value, str):
+                value = value.replace("%", "")
+            p[key] = num(value, where + " " + key)
             if p[key] is not None and p[key] < 0:
                 self.add("FIX", where, "The input field \"%s\" is negative." % key)
 
@@ -462,14 +478,17 @@ class Checker:
         if project > FORTY and overtime < project - FORTY:
             text = ("%s hours on this project are over 40 by %s, but only %s are shown as overtime."
                     % (hrs(project), hrs(project - FORTY), hrs(overtime)))
+            rule = "29 CFR 5.5(b)(1)"
+            if self.cwhssa is False:
+                text, rule = text + NO_CLAUSE, "29 CFR part 778"
             if average is None:
                 self.add(level, who, text + " The premium owed is not in the estimate, because a "
-                         "straight-time rate was not given.", "29 CFR 5.5(b)(1)")
+                         "straight-time rate was not given.", rule)
             else:
                 unmarked = project - FORTY - overtime
                 self.short(who, unmarked * average * HALF, "%s The other %s are owed a half-time "
                            "premium of %s an hour on top of straight time."
-                           % (text, hrs(unmarked), usd(average * HALF)), "29 CFR 5.5(b)(1)", level)
+                           % (text, hrs(unmarked), usd(average * HALF)), rule, level)
             if other:
                 self.add("REVIEW", who, "There were also %s hours on other work. Hours past 40 are "
                          "normally overtime there too, and any premium for them is not in the "
@@ -558,19 +577,43 @@ class Checker:
         rule = "29 CFR 5.5(b)(1) and 5.32"
         base, excess = p["base"], p["st_rate"] - p["basic"]
         own = base * HALF                       # half-time premium on this line's own rate
-        half = own if wavg is None else min(own, wavg * HALF)
-        # Two tests: the whole hour with fringe, and the premium on the wage actually paid.
-        short = max(need + half - (rate + paid_fringe), p["st_rate"] + half - rate)
-        if short > RATE_TOL:
+        half = own if wavg is None else wavg * HALF
+
+        def short_by(premium):
+            """The larger of two gaps: the whole hour, and the premium on the wage paid."""
+            return max(need + premium - (rate + paid_fringe), p["st_rate"] + premium - rate)
+
+        # The weighted average is the usual method. A line paid exactly on its own, lower rate is
+        # right if the worker agreed to that beforehand, so it is a question and not a shortage.
+        short, by_own = short_by(half), short_by(own)
+        if p["average_unknown"]:
+            self.add("NOT CHECKED", where, "A straight-time rate is missing on another row, so the "
+                     "week's weighted average is not known. Overtime was compared on this line's own "
+                     "rate only; the right rate may be higher or lower.", BOOK)
+        own_method = (half > own and by_own <= RATE_TOL
+                      and rate <= p["st_rate"] + own + RATE_TOL)
+        if short > RATE_TOL and own_method:
+            text = ("The overtime rate of %s is figured on this line's own rate, which is below the "
+                    "week's weighted average (%s). That is allowed only if the worker agreed to it "
+                    "before the work was done. Otherwise the rate is %s"
+                    % (usd(rate), usd(wavg), usd(p["st_rate"] + half)))
+            self.add("REVIEW", where, "%s, and about %s more is owed for the week. That is not in the "
+                     "estimate." % (text, usd(short * p["premium_hours"])), "29 CFR 778.419")
+        elif short > RATE_TOL:
             note = ""
-            if wavg is not None and half < wavg * HALF:
-                # Short even by the method that needs the worker's agreement, so use the usual one.
+            if half > own:
                 note = (" If the worker agreed before the work to overtime on this line's own rate, "
-                        "it is %s an hour short instead (29 CFR 778.419)." % usd(short))
-                half = wavg * HALF
-                short = max(need + half - (rate + paid_fringe), p["st_rate"] + half - rate)
+                        "%s (29 CFR 778.419)."
+                        % ("it is %s an hour short instead" % usd(by_own) if by_own > RATE_TOL
+                           else "the rate may be enough"))
             premium_met = rate + RATE_TOL >= base + half
-            level = "FIX" if premium_met or (self.cwhssa is True and p["covered"]) else "REVIEW"
+            sure = self.cwhssa is True and p["covered"] and not p["average_unknown"]
+            if half > own and by_own <= RATE_TOL:
+                sure = False
+            level = "FIX" if premium_met or sure else "REVIEW"
+            if self.cwhssa is False:
+                rule = "29 CFR part 778"
+                note += NO_CLAUSE
             if not p["covered"]:
                 rule = "29 CFR part 778"
                 note += " The week passes 40 hours only with the other work."
@@ -593,12 +636,6 @@ class Checker:
             self.add("REVIEW", where, "The overtime rate of %s fits a weighted average of the "
                      "week's rates (%s), not this line's own rate. DOL allows that method; keep a "
                      "note of it." % (usd(rate), usd(wavg)), BOOK)
-        elif wavg is not None and rate + RATE_TOL < p["st_rate"] + wavg * HALF:
-            self.add("REVIEW", where, "The overtime rate of %s is figured on this line's own rate, "
-                     "which is below the week's weighted average (%s). That is allowed only if the "
-                     "worker agreed to it before the work was done; otherwise the rate is %s."
-                     % (usd(rate), usd(wavg), usd(p["st_rate"] + wavg * HALF)),
-                     "29 CFR 778.419")
 
     def short(self, where, amount, message, rule, level):
         amount = amount.quantize(Decimal("0.01"))
@@ -806,6 +843,20 @@ class Checker:
                 self.add("FIX", "Privacy", "A figure in the shape of a full Social Security number "
                          "is in this payroll. Remove it before the payroll is sent or shared.",
                          "29 CFR 5.5(a)(3)(ii)(B)")
+                return
+        # Nine digits with no separators may be a case or plan number, so this one is a question.
+        stack = [{k: v for k, v in w.items() if k not in ("name", "id")}
+                 for w in self.rows(self.data.get("workers"), "workers")]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, dict):
+                stack.extend(item.values())
+            elif isinstance(item, list):
+                stack.extend(item)
+            elif isinstance(item, str) and NINE.search(item):
+                self.add("REVIEW", "Privacy", "A text field for a worker holds nine digits in a row, "
+                         "the length of a full Social Security number. If it is one, remove it "
+                         "before the payroll is sent or shared.", "29 CFR 5.5(a)(3)(ii)(B)")
                 return
 
 
