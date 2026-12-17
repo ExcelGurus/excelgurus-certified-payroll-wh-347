@@ -1,5 +1,5 @@
 {
-  "name": "excelgurus-certified-payroll",
+  "name": "excelgurus-certified-payroll-wh-347",
   "displayName": "Certified Payroll Checker by ExcelGurus",
   "version": "0.1.0",
   "description": "Check a weekly certified payroll (Form WH-347, January 2025 revision) before you sign it: hours, prevailing wage and fringe, overtime, columns 4 to 9 and the Statement of Compliance. Also answers questions on how to fill in the form.",
