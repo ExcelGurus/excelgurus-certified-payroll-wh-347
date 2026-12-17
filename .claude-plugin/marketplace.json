@@ -1,0 +1,8 @@
+{
+  "name": "excelgurus",
+  "description": "Free Claude plugins from ExcelGurus, LLC.",
+  "owner": { "name": "ExcelGurus, LLC", "url": "https://excel-gurus.com" },
+  "plugins": [
+    { "name": "excelgurus-certified-payroll-wh-347", "source": "./" }
+  ]
+}

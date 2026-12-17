@@ -29,7 +29,7 @@ Answer from [references/form-columns.md](references/form-columns.md) and [refere
    python "${CLAUDE_SKILL_DIR}/scripts/check_payroll.py" "<temporary folder>/payroll.json"
    ```
 
-   If `${CLAUDE_SKILL_DIR}` is not filled in, use the path of this skill's folder. The input holds names and pay, so delete that one file after the report, or tell the user where it is if you cannot.
+   If `${CLAUDE_SKILL_DIR}` is not filled in, use the path of this skill's folder. The input holds names and pay, and so do any page pictures or text files you made from the payroll. Delete the ones you made once the report is done, and nothing else. If you cannot, tell the user where they are.
 
    It uses only the Python standard library, sends nothing anywhere and writes no file. If `python` is not found, try `python3`. If Python is not available, work through `references/pay-rules.md` by hand, show the arithmetic, and say the checker was not run.
 7. **Check your own reading.** For each FIX finding, look at the source again. If you misread a figure, correct the input and run it again. If you could not read something, say which worker and column.
