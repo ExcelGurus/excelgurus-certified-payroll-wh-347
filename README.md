@@ -1,4 +1,4 @@
-# Certified Payroll Checker
+# Certified Payroll (WH-347) Checker
 
 Checks a weekly certified payroll (Form WH-347, January 2025 revision) for mistakes before you sign it, and answers questions about how to fill the form in. For contractors and subcontractors on federal and federally assisted construction work under the Davis-Bacon Act.
 
