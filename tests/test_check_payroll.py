@@ -176,6 +176,37 @@ class Tests(unittest.TestCase):
         a["ot_rate"] = 32.05
         self.has("REVIEW", "weighted average")
 
+    def test_two_rates_short_uses_the_weighted_average(self):
+        self.d["classifications"] = [{"name": "Electrician", "basic": 48, "fringe": 10},
+                                     {"name": "Laborer", "basic": 18, "fringe": 4}]
+        second = copy.deepcopy(self.l)
+        self.l.update(classification="Electrician", st=[0, 10, 10, 10, 0, 0, 0], ot=[0] * 7,
+                      st_rate=48, fringe_credit_rate=10, cash_fringe_rate=0)
+        second.update(classification="Laborer", st=[0, 0, 0, 0, 10, 0, 0],
+                      ot=[0, 0, 0, 0, 0, 8, 0], st_rate=18, ot_rate=18, fringe_credit_rate=4,
+                      cash_fringe_rate=0)
+        self.w["lines"].append(second)
+        c = self.has("FIX", "it is $9.00 an hour short instead")
+        self.assertEqual(c.shortage, Decimal("147.00"))
+        second.update(st=[0, 0, 0, 0, 10, 8, 0], ot=[0] * 7)    # the same hours, not marked
+        self.assertEqual(run(self.d).shortage, Decimal("147.00"))
+
+    def test_last_hours_are_past_40_in_any_row_order(self):
+        self.d["classifications"] = [{"name": "Electrician", "basic": 48, "fringe": 10},
+                                     {"name": "Laborer", "basic": 18, "fringe": 4}]
+        second = copy.deepcopy(self.l)
+        self.l.update(classification="Electrician", st=[0, 8, 8, 0, 0, 0, 0],
+                      ot=[0, 2, 2, 0, 0, 0, 0], st_rate=48, ot_rate=72, fringe_credit_rate=10,
+                      cash_fringe_rate=0)
+        second.update(classification="Laborer", st=[0, 0, 0, 10, 10, 0, 0],
+                      ot=[0, 0, 0, 0, 0, 4, 0], st_rate=18, ot_rate=18, fringe_credit_rate=4,
+                      cash_fringe_rate=0)
+        self.w["lines"].append(second)
+        first = self.has("REVIEW", "last overtime hours of the week").shortage
+        self.assertGreater(first, 0)
+        self.w["lines"].reverse()
+        self.assertEqual(run(self.d).shortage, first)
+
     def test_two_rates_short(self):
         self.two_lines(20)
         self.has("FIX", "Overtime comes to $24.00")
@@ -185,10 +216,41 @@ class Tests(unittest.TestCase):
         self.l.update(st=[0, 8, 8, 8, 8, 8, 4], ot=[0] * 7)
         self.has("FIX", "only 0 are shown as overtime")
 
+    def test_unmarked_overtime_is_in_the_estimate(self):
+        self.l.update(st=[0, 8, 8, 8, 8, 8, 4], ot=[0] * 7)
+        self.assertEqual(run(self.d).shortage, Decimal("45.00"))    # 4 x 11.25
+        self.l["st_rate"] = 22
+        self.assertEqual(run(self.d).shortage, Decimal("67.00"))    # 40 x 0.50 + 4 x 11.75
+
+    def test_unmarked_overtime_without_a_rate(self):
+        self.l.update(st=[0, 8, 8, 8, 8, 8, 4], ot=[0] * 7, st_rate=None)
+        self.has("FIX", "is not in the estimate")
+
+    def test_overtime_in_a_short_week_needs_no_premium(self):
+        self.l.update(st=[0, 8, 8, 8, 0, 0, 0], ot=[0, 2, 0, 0, 0, 0, 0], st_rate=25)
+        self.assertEqual(run(self.d).shortage, 0)
+        self.l.update(st_rate=22.50, ot_rate=20)
+        c = self.has("FIX", "need no federal overtime premium")
+        self.assertEqual(c.shortage, Decimal("5.00"))
+
+    def test_only_hours_past_40_get_the_premium(self):
+        self.l.update(st=[0, 8, 8, 8, 8, 4, 0], ot=[0, 2, 2, 2, 0, 0, 0], ot_rate=22.50)
+        c = self.has("FIX", "Only 2 of the 6 hours")
+        self.assertEqual(c.shortage, Decimal("22.50"))
+
     def test_other_hours(self):
         self.l.update(st=[0, 8, 8, 8, 0, 0, 0], ot=[0] * 7)
         self.w["other_hours"] = 20
         self.has("REVIEW", "on other work the week is 44 hours")
+        self.has("REVIEW", "premium on the 4 hours not shown")
+        self.w["other_hours"] = None
+        self.has("NOT CHECKED", "Hours on other work were not given")
+
+    def test_past_40_only_with_other_work(self):
+        self.l.update(st=[0, 8, 8, 8, 8, 0, 0], ot_rate=22.50)
+        self.w["other_hours"] = 10
+        c = self.has("REVIEW", "only with the other work")
+        self.assertEqual(c.shortage, Decimal("45.00"))
 
     def test_daily_overtime(self):
         self.l.update(st=[0, 8, 8, 0, 0, 0, 0], ot=[0, 2, 0, 0, 0, 0, 0])
@@ -214,10 +276,31 @@ class Tests(unittest.TestCase):
     def test_7a_without_cash(self):
         self.l["gross_project"] = 1035
         self.has("REVIEW", "leaves out the $136.40")
+        self.l["gross_project"] = 1020
+        self.has("FIX", "up to $151.40 more may be owed")
 
     def test_7a_wrong(self):
         self.l["gross_project"] = 1100
         self.has("FIX", "Column 7A shows $1,100.00")
+
+    def test_rounded_rates_are_not_a_mistake(self):
+        self.l["gross_project"] = 1171.60
+        self.has("REVIEW", "rounding the hourly rate")
+        self.l["gross_project"] = 1171.70
+        self.has("FIX", "Column 7A shows")
+
+    def test_low_6c_with_the_rate_given(self):
+        self.l["col_6c"] = 124
+        self.has("FIX", "up to $12.40 more may be owed")
+
+    def test_fringe_left_off_overtime_hours(self):
+        self.l.update(cash_fringe_rate=None, col_6c=124)
+        c = self.has("FIX", "left off the overtime hours")
+        self.assertEqual(c.shortage, Decimal("12.40"))
+
+    def test_low_net_may_be_owed(self):
+        self.w["net"] = 971.79
+        self.has("FIX", "$10.00 more is owed")
 
     def test_7b_and_net(self):
         self.w["gross_all_work"] = 1000
@@ -237,6 +320,35 @@ class Tests(unittest.TestCase):
         c = self.has("FIX", "nine digits")
         self.assertNotIn("3456", cp.report(c))
 
+    def test_full_ssn_note_from_the_input_guide(self):
+        self.w["id"] = "full SSN shown"
+        self.d["workers"].append(copy.deepcopy(self.w))
+        self.has("FIX", "shows a full Social Security number")
+        self.none("same identifying number")
+
+    def test_ssn_in_a_name_is_masked(self):
+        self.w["name"] = "A. Sample 000-12-3456"
+        self.l["total_hours"] = 40
+        c = self.has("FIX", "shape of a full Social Security")
+        self.assertNotIn("3456", cp.report(c))
+
+    def test_other_ssn_shapes_in_a_name(self):
+        for text in ("000.12.3456", "000 - 12 - 3456", "000\u201312\u20133456", "000123456"):
+            self.w["name"] = "A. Sample " + text
+            self.l["total_hours"] = 40
+            out = cp.report(self.has("FIX", "full Social Security"))
+            self.assertNotIn("3456", out, text)
+
+    def test_classification_punctuation(self):
+        self.d["classifications"][0]["name"] = "Laborer, General"
+        self.l["classification"] = "LABORER: General"
+        self.assertEqual(run(self.d).findings, [])
+
+    def test_wrapped_classification_name(self):
+        self.d["classifications"][0]["name"] = "Cement Mason/Concrete Finisher"
+        self.l["classification"] = "Cement Mason/ Concrete Finisher"
+        self.assertEqual(run(self.d).findings, [])
+
     def test_apprentice(self):
         self.l.update(status="RA", level="2nd year", apprentice_percent=60, st_rate=13.50,
                       ot_rate=20.25)
@@ -244,6 +356,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(c.shortage, 0)
         self.l["st_rate"] = 12.50
         self.has("FIX", "$1.00 an hour short")
+        self.has("FIX", "The apprentice's terms call for")
 
     def test_apprentice_without_percent(self):
         self.l.update(status="RA", level="2", st_rate=12)
@@ -265,7 +378,32 @@ class Tests(unittest.TestCase):
         self.s["fringe_plans"] = []
         self.has("FIX", "no plan is listed")
 
+    def test_missing_page_2_figures_are_not_facts(self):
+        self.s.update(fringe_plans=None, signed=None)
+        c = run(self.d)
+        self.assertEqual({f["level"] for f in c.findings}, {"NOT CHECKED"})
+
+    def test_funded_as_text(self):
+        self.s["fringe_plans"][0]["funded"] = "Funded"
+        self.assertEqual(run(self.d).findings, [])
+
+    def test_signed_before_the_fixes(self):
+        self.l["ot_rate"] = 22.50
+        self.has("REVIEW", "boxes 1 and 6 may not be true")
+        self.s["signed"] = False
+        self.none("already signed")
+
     # heading and input
+    def test_messy_text(self):
+        self.d["header"].update(payroll_no="4 (Final)", week_ending="06/20/2026")
+        self.assertEqual(run(self.d).findings, [])
+        self.w["other_hours"] = " "
+        self.has("NOT CHECKED", "Hours on other work were not given")
+        self.l["col_6b"] = "N/A"
+        self.has("NOT CHECKED", "Column 6B was not given")
+        self.d["header"]["payroll_no"] = "Final"
+        self.has("NOT CHECKED", "sequence was not checked")
+
     def test_heading(self):
         self.d["header"].update(payroll_no=6, week_ending="2026-06-21")
         self.has("FIX", "Payroll 6 follows payroll 3")

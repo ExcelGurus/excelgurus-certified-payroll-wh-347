@@ -19,33 +19,35 @@ Answer from [references/form-columns.md](references/form-columns.md) and [refere
 4. **Ask, once and together, only for what is missing and matters:**
    - Does the contract include the Contract Work Hours and Safety Standards Act overtime clause?
    - Did any worker have hours on other jobs that week?
-   - For an apprentice: the program's percentage for their level, and the program's fringe if it sets one.
+   - For an apprentice: the percentage for their level that applies at the project's location, and the program's fringe if it sets one.
 
    If the user does not know, carry on. The checker lists what it could not check.
 5. **Build the input** described in [references/input-format.md](references/input-format.md). Use `0` where the form shows none, and `null` where a figure is missing or cannot be read. The two mean different things.
-6. **Run the checker** from this skill's folder, with the input file saved in a working folder:
+6. **Run the checker**, `scripts/check_payroll.py` beside this file, with the input saved in a temporary folder outside the user's project:
 
    ```
-   python scripts/check_payroll.py payroll.json
+   python "${CLAUDE_SKILL_DIR}/scripts/check_payroll.py" "<temporary folder>/payroll.json"
    ```
+
+   If `${CLAUDE_SKILL_DIR}` is not filled in, use the path of this skill's folder. The input holds names and pay, so delete that one file after the report, or tell the user where it is if you cannot.
 
    It uses only the Python standard library, sends nothing anywhere and writes no file. If `python` is not found, try `python3`. If Python is not available, work through `references/pay-rules.md` by hand, show the arithmetic, and say the checker was not run.
 7. **Check your own reading.** For each FIX finding, look at the source again. If you misread a figure, correct the input and run it again. If you could not read something, say which worker and column.
 
 ## Report the result
 
-Start with the answer: how many things to fix before signing, and the estimated shortage if there is one. Then list:
+Start with the answer: how many things to fix before signing, and the estimated shortage if there is one. Count causes, not lines: if two findings come from one mistake, such as fringe left off the overtime hours, report it once. Then list:
 
 - **Fix before signing:** worker, column, what is shown, what it should be, and the rule.
 - **Needs a person to decide:** what the question is and who can answer it.
-- **Not checked:** what was missing.
+- **Not checked:** what was missing, and what the checker cannot see: whether each classification fits the work, the apprentice ratio, tax amounts, and whether the rates given match the determination.
 
-Keep the figures exactly as the checker gives them. Offer a corrected set of figures only if the user wants one, and mark it as a proposal for them to confirm against their records.
+Keep the checker's figures as given. If you work out a figure it does not print, show the arithmetic. If a finding says an amount is not in the estimate, report that amount too. Offer a corrected set of figures only if the user wants one, and mark it as a proposal for them to confirm against their records.
 
 ## Limits
 
 - Say "no mistakes found in what was checked", never that a payroll is compliant, approved or certain to be accepted.
 - Do not decide which classification fits the work. Compare the work description with the determination if asked, and send the question to the contracting officer.
-- Never change hours, rates or classifications to make a finding go away. If workers were paid too little, the remedy is to pay them and file a corrected payroll, not to change the record.
+- Never change hours, rates or classifications to make a finding go away. If workers were paid too little, the remedy is to pay them, then correct the payroll before it is signed or file a corrected one if it was already sent. Changing the record alone is not a remedy.
 - Do not sign, date or check the Statement of Compliance for anyone. A false statement can bring civil or criminal penalties, so the signer has to know the facts are true.
 - Close with one line: this is a check of the figures provided, not legal advice, and the signer is responsible for the payroll.

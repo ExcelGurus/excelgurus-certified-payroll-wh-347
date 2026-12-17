@@ -20,7 +20,7 @@ Each finding names the worker, the figure and the rule, and is marked as somethi
 
 ## What it does with your data
 
-The plugin is instructions for Claude and one Python script. The script reads the file Claude prepares from your payroll and prints its findings. It uses only Python's standard library, opens no network connection, installs nothing and writes no file. ExcelGurus receives nothing. Your conversation with Claude, including any payroll you attach, is handled under your own Claude account's terms. Remove full Social Security numbers before you share a payroll.
+The plugin is instructions for Claude and one Python script. Claude saves the payroll's figures, names and pay included, to a temporary file for the script to read, and is told to delete it after the report. The script prints its findings. It uses only Python's standard library, opens no network connection, installs nothing and writes no file. ExcelGurus receives nothing. Your conversation with Claude, including any payroll you attach, is handled under your own Claude account's terms. Remove full Social Security numbers before you share a payroll.
 
 ## Limits
 
@@ -30,7 +30,7 @@ The plugin is instructions for Claude and one Python script. The script reads th
 - No findings does not mean a payroll will be accepted. The person who signs is responsible for it.
 - This is not legal advice.
 
-The rules come from the Department of Labor's WH-347 instructions and 29 CFR parts 3, 5 and 778, and DOL's Prevailing Wage Resource Book, read on December 16, 2026.
+The rules come from the Department of Labor's WH-347 instructions and 29 CFR parts 3, 5 and 778, DOL's Prevailing Wage Resource Book and FAR 22.305, read on December 16 and 17, 2026.
 
 ## Who makes it
 

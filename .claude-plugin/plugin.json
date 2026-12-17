@@ -5,6 +5,8 @@
   "description": "Check a weekly certified payroll (Form WH-347, January 2025 revision) before you sign it: hours, prevailing wage and fringe, overtime, columns 4 to 9 and the Statement of Compliance. Also answers questions on how to fill in the form.",
   "author": { "name": "ExcelGurus, LLC", "url": "https://excel-gurus.com" },
   "homepage": "https://excel-gurus.com/certified-payroll/?ref=tip-claude-plugin",
+  "icon": "./icon.png",
+  "supportUrl": "https://excel-gurus.com/support/",
   "license": "MIT",
   "keywords": ["certified-payroll", "wh-347", "davis-bacon", "prevailing-wage", "construction"]
 }
